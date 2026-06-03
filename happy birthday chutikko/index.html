@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <title>Happy Birthday Chootikki !</title>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+
+            body, html {
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                background-color: #050505;
+                font-family: 'Arial Black', Gadget, sans-serif;
+            }
+
+            .background-image {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                background-image: url(sister.jpeg);
+                background-size: cover;
+                background-position: center;
+                filter: blur(8px) brightness(0.4);
+                z-index: 0;
+            }
+            
+            canvas {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                z-index: 1;
+                pointer-events: none;
+            }
+
+            /* Style for the floating notification */
+            #musicNotice {
+                position: absolute;
+                bottom: 20px;
+                left: 50%;
+                transform: translateX(-50%);
+                color: #ffffff;
+                background: rgba(255, 51, 102, 0.4);
+                padding: 10px 20px;
+                border-radius: 20px;
+                font-family: 'Arial', sans-serif;
+                font-size: 14px;
+                font-weight: bold;
+                z-index: 10;
+                pointer-events: none;
+                animation: pulse 1.5s infinite;
+                border: 1px solid #FF3366;
+                text-shadow: 0 0 5px #FF3366;
+            }
+
+            @keyframes pulse {
+                0% { opacity: 0.6; }
+                50% { opacity: 1; }
+                100% { opacity: 0.6; }
+            }
+        </style>
+    </head>
+
+    <body>
+        <div class="background-image"></div>
+        <div id="musicNotice">Tap anywhere to Play Music 🎵</div>
+        <canvas id="birthdayCanvas"></canvas>
+
+        <audio id="bgMusic" src="song.mpeg" loop></audio>
+
+        <script>
+            const canvas = document.getElementById('birthdayCanvas');
+            const ctx = canvas.getContext('2d');
+            const music = document.getElementById('bgMusic');
+            const notice = document.getElementById('musicNotice');
+
+            // Play music and hide the notice on user click/tap
+            window.addEventListener('click', () => {
+                music.play().then(() => {
+                    notice.style.display = 'none'; // Hide notice after music starts successfully
+                }).catch(err => {
+                    console.log("Audio play blocked: ", err);
+                });
+            });
+
+            // Handle canvas scaling when the screen resizes
+            function resize() {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+
+            window.addEventListener('resize', resize);
+            resize();
+
+            const words = ["H", "A", "P", "P", "Y", "BREAK", "B", "I", "R", "T", "H", "D", "A", "Y", "!"];
+            const colors = ['#FF3366', '#FF9933', '#FFFF33', '#33CC66', '#3399FF', '#9933FF', '#FF33CC'];
+
+            // Global timers to control the synchronization of all balloons
+            let globalPopTimer = 300; // 5 seconds wait time (60 frames * 5 = 300)
+            let globalResetTimer = 60; // 1 second visibility for the big letters after pop
+
+            class Baloon {
+                constructor(letter, targetX, targetY, delay, color) {
+                    this.letter = letter;
+                    this.targetX = targetX;
+                    this.targetY = targetY;
+                    this.baseDelay = delay; // Initial entry delay configuration
+                    this.color = color;
+                    this.reset();
+                }
+
+                // Initialize or restart balloon configurations from the bottom
+                reset() {
+                    this.x = this.targetX;
+                    this.y = canvas.height + 50 + this.baseDelay; // Use base delay to make them arrive one by one
+                    this.speed = 2.5 + Math.random() * 1.5;
+                    this.radius = 20;
+                    this.isPopped = false;
+                    this.poppedParticles = [];
+                    this.hasArrived = false;
+                }
+
+                update() {
+                    if (!this.isPopped) {
+                        // Move up until reaching the target position
+                        if (this.y > this.targetY) {
+                            this.y -= this.speed;
+                        } else {
+                            this.y = this.targetY;
+                            this.hasArrived = true; // Mark as arrived at destination
+                        }
+                    } else {
+                        this.poppedParticles.forEach(p => p.update());
+                    }
+                }
+
+                draw() {
+                    if (!this.isPopped) {
+                        ctx.save();
+
+                        // Draw balloon string
+                        ctx.beginPath();
+                        ctx.moveTo(this.x, this.y + this.radius);
+                        ctx.quadraticCurveTo(this.x - 5, this.y + this.radius + 10, this.x, this.y + this.radius + 20);
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+
+                        // Draw balloon body
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                        ctx.fillStyle = this.color;
+                        ctx.fill();
+
+                        if (this.letter !== "BREAK") {
+                            ctx.fillStyle = '#ffffff';
+                            ctx.font = 'bold 16px Arial';
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(this.letter, this.x, this.y);
+                        }
+                        ctx.restore();
+                    } else {
+                        this.poppedParticles.forEach(p => p.draw());
+
+                        // Draw the larger letter fading out smoothly after pop event
+                        if (this.letter !== "BREAK" && globalResetTimer > 0) {
+                            ctx.save();
+                            ctx.fillStyle = this.color;
+                            ctx.font = 'bold 45px Arial'; // Slightly larger font size as requested
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.shadowBlur = 15;
+                            ctx.shadowColor = this.color;
+                            
+                            // Calculate gradual fade opacity value using the global reset timer
+                            ctx.globalAlpha = globalResetTimer / 60;
+                            
+                            ctx.fillText(this.letter, this.targetX, this.targetY);
+                            ctx.restore();
+                        }
+                    }
+                }
+
+                // Trigger balloon burst animation
+                pop() {
+                    this.isPopped = true;
+                    this.createParticles();
+                }
+
+                // Generate explosion particles when balloon pops
+                createParticles() {
+                    for (let i = 0; i < 20; i++) {
+                        this.poppedParticles.push(new Particle(this.targetX, this.targetY, this.color));
+                    }
+                }
+            }
+
+            class Particle {
+                constructor(x, y, color) {
+                    this.x = x;
+                    this.y = y;
+                    this.color = color;
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 1 + Math.random() * 4;
+                    this.vx = Math.cos(angle) * speed;
+                    this.vy = Math.sin(angle) * speed;
+                    this.alpha = 1;
+                }
+
+                update() {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.alpha -= 0.02; // Fading speed of popped fragments
+                }
+
+                draw() {
+                    if (this.alpha > 0) {
+                        ctx.save();
+                        ctx.globalAlpha = this.alpha;
+                        ctx.fillStyle = this.color;
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                }                
+            }
+
+            let baloons = [];
+
+            // Initialize position layout for balloon rows
+            function init() {
+                baloons = [];
+
+                let row1 = words.slice(0, 5);
+                let row2 = words.slice(6, 15);
+
+                row1.forEach ((l, i) => {
+                    const targetX = (canvas.width / 6) * (i + 1);
+                    const targetY = canvas.height * 0.35;
+                    const delay = i * 250;
+                    const color = colors[i % colors.length];
+                    baloons.push(new Baloon(l, targetX, targetY, delay, color));
+                });
+
+                row2.forEach((l, i) => {
+                    const targetX = (canvas.width / 10) * (i + 1);
+                    const targetY = canvas.height * 0.55;
+                    const delay = (i * 250) + 1200;
+                    const color = colors[i % colors.length];
+                    baloons.push(new Baloon(l, targetX, targetY, delay, color));
+                });
+            }
+
+            // Core animation loop render sequence
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // Check if all balloons have successfully arrived at their destinations
+                const allArrived = baloons.every(b => b.hasArrived || b.letter === "BREAK");
+                const anyPopped = baloons.some(b => b.isPopped);
+
+                if (allArrived && !anyPopped) {
+                    // Start counting down the 5 seconds hold time once the full text is formed
+                    if (globalPopTimer > 0) {
+                        globalPopTimer--;
+                    } else {
+                        // Pop all balloons simultaneously when timer hits 0
+                        baloons.forEach(b => b.pop());
+                    }
+                }
+
+                // If balloons are popped, handle the countdown to reset the entire board
+                if (anyPopped) {
+                    if (globalResetTimer > 0) {
+                        globalResetTimer--;
+                    } else {
+                        // Reset global synchronization variables and loop back
+                        globalPopTimer = 300;
+                        globalResetTimer = 60;
+                        baloons.forEach(b => b.reset());
+                    }
+                }
+
+                baloons.forEach(b => {
+                    b.update();
+                    b.draw();
+                });
+
+                requestAnimationFrame(animate);
+            }
+
+            init();
+            animate();
+
+            window.addEventListener('resize', () => {
+                // Reset synchronization variables along with canvas reload
+                globalPopTimer = 300;
+                globalResetTimer = 60;
+                init();
+            });
+        </script>
+    </body>
+</html>
